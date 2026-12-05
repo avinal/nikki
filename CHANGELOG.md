@@ -7,6 +7,8 @@ A `### Breaking` section means existing users must take action before or after u
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-05
+
 ### Added
 - Server version check on sign-in: incompatible servers (older than 26.10.0) are refused with a clear upgrade message
 - In-app banner and Settings entry showing the connected Memos server version
