@@ -4,9 +4,15 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (e.g. v1.5.1)'
+        required: true
+        type: string
 
 concurrency:
-  group: release-${{ github.ref_name }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -19,11 +25,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref_name }}
 
       - name: Extract release notes from CHANGELOG.md
         id: changelog
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           VERSION="${TAG#v}"
           NOTES=$(awk "/^## \[${VERSION}\]/{found=1; next} found && /^## \[/{exit} found{print}" CHANGELOG.md)
@@ -60,17 +67,21 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: ./gradlew :androidApp:assembleRelease
 
-      - name: Create GitHub release and upload APKs
+      - name: Create draft release and upload APKs
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
+          # The repository uses immutable releases, so assets must be attached
+          # to a draft and only then published.
           gh release create "${TAG}" \
             --title "${TAG}" \
             --notes-file /tmp/release_notes.md \
-            --verify-tag
+            --verify-tag \
+            --draft
           for apk in androidApp/build/outputs/apk/release/*.apk; do
             abi=$(basename "$apk" | sed "s/androidApp-/nikki-${TAG}-/" | sed 's/-release//')
             mv "$apk" "${abi}"
             gh release upload "${TAG}" "${abi}"
           done
+          gh release edit "${TAG}" --draft=false --latest
