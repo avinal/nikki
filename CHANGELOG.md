@@ -7,7 +7,10 @@ A `### Breaking` section means existing users must take action before or after u
 
 ## [Unreleased]
 
-## [1.5.1] - 2026-12-05
+## [1.5.2] - 2026-12-05
+
+### Note
+- 1.5.1 was tagged but never published: its GitHub release could not be created because the repository uses immutable releases and the upload step ran after publishing. The release workflow now creates a draft, uploads assets, then publishes. Version 1.5.1 is superseded by 1.5.2; no code changed between them.
 
 ### Added
 - Server version check on sign-in: incompatible servers (older than 26.10.0) are refused with a clear upgrade message
