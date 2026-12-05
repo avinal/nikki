@@ -141,6 +141,15 @@ fun SettingsScreen(
             Spacer(Modifier.height(4.dp))
         }
         Text(serverUrl ?: "not connected", fontSize = 13.sp, color = subtleColor)
+        val serverVersion by viewModel.serverVersion.collectAsState()
+        serverVersion?.let {
+            Text(
+                "memos $it",
+                fontSize = 12.sp,
+                color = if (com.avinal.memos.domain.ServerVersion.isSupported(it)) subtleColor
+                else MaterialTheme.colorScheme.error,
+            )
+        }
 
         Spacer(Modifier.height(12.dp))
         Text(

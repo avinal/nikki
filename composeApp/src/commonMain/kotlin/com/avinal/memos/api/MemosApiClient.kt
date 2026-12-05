@@ -4,7 +4,7 @@ import com.avinal.memos.api.model.AttachmentDto
 import com.avinal.memos.api.model.AttachmentRef
 import com.avinal.memos.api.model.CreateAttachmentRequest
 import com.avinal.memos.api.model.CreateMemoRequest
-import com.avinal.memos.api.model.CreateMemoShareRequest
+import com.avinal.memos.api.model.InstanceProfileDto
 import com.avinal.memos.api.model.LinkMetadataDto
 import com.avinal.memos.api.model.ListCommentsResponse
 import com.avinal.memos.api.model.MemoShareDto
@@ -149,10 +149,27 @@ class MemosApiClient(
         }.body()
     }
 
+    suspend fun getInstanceProfile(): ApiResult<InstanceProfileDto> = apiCall {
+        val response = httpClient.get(url("/instance/profile"))
+        if (response.status.isSuccess()) {
+            response.body()
+        } else {
+            // Memos < 26.10 only served /api/v1/...; this still reveals the old version.
+            val base = baseUrlProvider().trimEnd('/')
+            val legacy = httpClient.get("$base/api/v1/instance/profile")
+            if (!legacy.status.isSuccess()) {
+                throw ApiException(response.status.value, response.bodyAsText())
+            }
+            legacy.body()
+        }
+    }
+
     suspend fun createMemoShare(memoId: String): ApiResult<MemoShareDto> = apiCall {
         httpClient.post(url("/memos/$memoId/shares")) {
             contentType(ContentType.Application.Json)
-            setBody(CreateMemoShareRequest())
+            // The HTTP body maps to the MemoShare message itself, not a wrapper.
+            // Send an empty object so default-valued fields are not written.
+            setBody(kotlinx.serialization.json.buildJsonObject { })
         }.body()
     }
 

@@ -164,6 +164,7 @@ class MemoRepository(
                         ))
                     }
                 }
+                onContentChanged?.invoke()
                 isOffline = true
                 result
             }
@@ -217,6 +218,7 @@ class MemoRepository(
                         hasIncompleteTasks = updatedContent.contains("- [ ]"),
                     ))
                 }
+                onContentChanged?.invoke()
                 isOffline = true
                 result
             }
@@ -253,6 +255,7 @@ class MemoRepository(
             is ApiResult.Success -> {
                 val memo = result.data.toDomain()
                 memoDao.deleteById(id)
+                onContentChanged?.invoke()
                 ApiResult.Success(memo)
             }
             is ApiResult.Error -> result
@@ -265,6 +268,7 @@ class MemoRepository(
             is ApiResult.Success -> {
                 val memo = result.data.toDomain()
                 memoDao.upsert(memo.toEntity(nowMillis()))
+                onContentChanged?.invoke()
                 ApiResult.Success(memo)
             }
             is ApiResult.Error -> result
@@ -288,6 +292,7 @@ class MemoRepository(
         return when (val result = apiClient.deleteMemo(id)) {
             is ApiResult.Success -> {
                 memoDao.deleteById(id)
+                onContentChanged?.invoke()
                 result
             }
             is ApiResult.Error -> result
@@ -298,6 +303,7 @@ class MemoRepository(
     suspend fun drainPendingSync() {
         val dao = pendingSyncDao ?: return
         val pending = dao.getAll()
+        var anyApplied = false
         for (op in pending) {
             val success = when (op.action) {
                 "CREATE" -> {
@@ -323,8 +329,12 @@ class MemoRepository(
                 "DELETE" -> apiClient.deleteMemo(op.memoId ?: continue) is ApiResult.Success
                 else -> false
             }
-            if (success) dao.deleteById(op.id)
+            if (success) {
+                dao.deleteById(op.id)
+                anyApplied = true
+            }
         }
+        if (anyApplied) onContentChanged?.invoke()
     }
 
     suspend fun clearCache() {

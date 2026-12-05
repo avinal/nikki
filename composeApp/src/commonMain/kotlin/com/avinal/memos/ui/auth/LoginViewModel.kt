@@ -49,7 +49,8 @@ class LoginViewModel(private val authRepository: AuthRepository) : ViewModel() {
                     _uiState.update { it.copy(isLoading = false, isSuccess = true) }
                 }
                 is ApiResult.Error -> {
-                    _uiState.update { it.copy(isLoading = false, error = "Login failed: ${result.message}") }
+                    val message = if (result.code == 426) result.message else "Login failed: ${result.message}"
+                    _uiState.update { it.copy(isLoading = false, error = message) }
                 }
                 is ApiResult.NetworkError -> {
                     _uiState.update {

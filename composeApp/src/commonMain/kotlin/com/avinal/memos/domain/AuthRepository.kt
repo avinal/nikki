@@ -17,6 +17,12 @@ class AuthRepository(
     private val _currentUser = MutableStateFlow<User?>(null)
     val currentUser: StateFlow<User?> = _currentUser.asStateFlow()
 
+    private val _serverVersion = MutableStateFlow<String?>(null)
+    val serverVersion: StateFlow<String?> = _serverVersion.asStateFlow()
+
+    private val _serverSupported = MutableStateFlow(true)
+    val serverSupported: StateFlow<Boolean> = _serverSupported.asStateFlow()
+
     val isLoggedIn: Flow<Boolean> = tokenStore.accessToken.map { it != null }
 
     suspend fun login(serverUrl: String, token: String): ApiResult<User> {
@@ -24,6 +30,22 @@ class AuthRepository(
             httpClient = com.avinal.memos.api.HttpClientFactory.create { token },
             baseUrlProvider = { serverUrl },
         )
+
+        when (val profile = tempClient.getInstanceProfile()) {
+            is ApiResult.Success -> {
+                val version = profile.data.version
+                _serverVersion.value = version
+                // An empty version is unknown, not incompatible — don't block on it.
+                _serverSupported.value = version.isBlank() || ServerVersion.isSupported(version)
+                if (!_serverSupported.value) {
+                    return ApiResult.Error(
+                        426,
+                        "Server $version is not supported. Nikki requires Memos ${ServerVersion.MIN_SUPPORTED} or newer — please upgrade your Memos instance.",
+                    )
+                }
+            }
+            else -> {}
+        }
 
         return when (val result = tempClient.getMe()) {
             is ApiResult.Success -> {
@@ -38,6 +60,14 @@ class AuthRepository(
     }
 
     suspend fun validateToken(): ApiResult<User> {
+        when (val profile = apiClient.getInstanceProfile()) {
+            is ApiResult.Success -> {
+                _serverVersion.value = profile.data.version
+                _serverSupported.value = profile.data.version.isBlank() ||
+                    ServerVersion.isSupported(profile.data.version)
+            }
+            else -> {}
+        }
         return when (val result = apiClient.getMe()) {
             is ApiResult.Success -> {
                 val user = result.data.toDomain()

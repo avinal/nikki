@@ -26,9 +26,16 @@ object CalendarReminderManager {
             .build()
 
     fun syncTaskReminders(context: Context, memos: List<Memo>) {
+        val cr = context.contentResolver
+        val calId = try {
+            getOrCreateCalendar(context)
+        } catch (_: Exception) {
+            null
+        } ?: return
+
+        val activeTaskIds = mutableSetOf<String>()
+
         try {
-            val cr = context.contentResolver
-            val calId = getOrCreateCalendar(context) ?: return
             val defaultTime = readDefaultNotifyTime(context)
             val tz = TimeZone.currentSystemDefault()
             val today = kotlin.time.Clock.System.todayIn(tz)
@@ -37,64 +44,71 @@ object CalendarReminderManager {
                 TaskParser.extractTasks(memo.id, memo.content, memo.tags)
             }
 
-            val activeTaskIds = mutableSetOf<String>()
-
             allTasks.forEach { task ->
                 if (task.isCompleted) return@forEach
-                val effectiveDate = task.dueDate ?: if (task.dueTime != null) today else return@forEach
-                val effectiveTime = task.dueTime ?: defaultTime
 
-                val startMs = effectiveDate.atTime(effectiveTime).toInstant(tz).toEpochMilliseconds()
-                val taskSyncId = task.id
+                try {
+                    val effectiveDate = task.dueDate ?: if (task.dueTime != null) today else return@forEach
+                    val effectiveTime = task.dueTime ?: defaultTime
 
-                activeTaskIds.add(taskSyncId)
+                    val startMs = effectiveDate.atTime(effectiveTime).toInstant(tz).toEpochMilliseconds()
+                    val taskSyncId = task.id
 
-                val eventValues = ContentValues().apply {
-                    put(CalendarContract.Events.CALENDAR_ID, calId)
-                    put(CalendarContract.Events.TITLE, task.text)
-                    put(CalendarContract.Events.DTSTART, startMs)
-                    put(CalendarContract.Events.DTEND, startMs + 1800_000)
-                    put(CalendarContract.Events.EVENT_TIMEZONE, tz.id)
-                    put(CalendarContract.Events.SYNC_DATA1, taskSyncId)
-                    task.priority?.let { put(CalendarContract.Events.SYNC_DATA2, it.toString()) }
-                }
-
-                val existingId = findEventBySyncId(context, calId, taskSyncId)
-                val eventId = if (existingId != null) {
-                    cr.update(
-                        syncAdapterUri(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, existingId)),
-                        eventValues, null, null,
-                    )
-                    existingId
-                } else {
-                    val uri = cr.insert(syncAdapterUri(CalendarContract.Events.CONTENT_URI), eventValues) ?: return@forEach
-                    ContentUris.parseId(uri)
-                }
-
-                cr.delete(
-                    CalendarContract.Reminders.CONTENT_URI,
-                    "${CalendarContract.Reminders.EVENT_ID} = ?",
-                    arrayOf(eventId.toString()),
-                )
-
-                val reminderMinutes = if (task.reminder != null) {
-                    when (task.reminder.unit) {
-                        ReminderUnit.MIN -> task.reminder.value
-                        ReminderUnit.HR -> task.reminder.value * 60
-                        ReminderUnit.DAY -> task.reminder.value * 1440
-                        ReminderUnit.WEEK -> task.reminder.value * 10080
+                    val eventValues = ContentValues().apply {
+                        put(CalendarContract.Events.CALENDAR_ID, calId)
+                        put(CalendarContract.Events.TITLE, task.text)
+                        put(CalendarContract.Events.DTSTART, startMs)
+                        put(CalendarContract.Events.DTEND, startMs + 1800_000)
+                        put(CalendarContract.Events.EVENT_TIMEZONE, tz.id)
+                        put(CalendarContract.Events.SYNC_DATA1, taskSyncId)
+                        task.priority?.let { put(CalendarContract.Events.SYNC_DATA2, it.toString()) }
                     }
-                } else 0
 
-                cr.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
-                    put(CalendarContract.Reminders.EVENT_ID, eventId)
-                    put(CalendarContract.Reminders.MINUTES, reminderMinutes)
-                    put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
-                })
+                    val existingId = findEventBySyncId(context, calId, taskSyncId)
+                    val eventId = if (existingId != null) {
+                        cr.update(
+                            syncAdapterUri(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, existingId)),
+                            eventValues, null, null,
+                        )
+                        existingId
+                    } else {
+                        val uri = cr.insert(syncAdapterUri(CalendarContract.Events.CONTENT_URI), eventValues)
+                            ?: return@forEach
+                        ContentUris.parseId(uri)
+                    }
+
+                    cr.delete(
+                        CalendarContract.Reminders.CONTENT_URI,
+                        "${CalendarContract.Reminders.EVENT_ID} = ?",
+                        arrayOf(eventId.toString()),
+                    )
+
+                    val reminderMinutes = if (task.reminder != null) {
+                        when (task.reminder.unit) {
+                            ReminderUnit.MIN -> task.reminder.value
+                            ReminderUnit.HR -> task.reminder.value * 60
+                            ReminderUnit.DAY -> task.reminder.value * 1440
+                            ReminderUnit.WEEK -> task.reminder.value * 10080
+                        }
+                    } else 0
+
+                    cr.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
+                        put(CalendarContract.Reminders.EVENT_ID, eventId)
+                        put(CalendarContract.Reminders.MINUTES, reminderMinutes)
+                        put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
+                    })
+
+                    activeTaskIds.add(taskSyncId)
+                } catch (_: Exception) {
+                    // One bad task must not skip cleanup of completed or deleted ones.
+                }
             }
-
-            cleanupStaleEvents(context, calId, activeTaskIds)
-        } catch (_: SecurityException) {
+        } catch (_: Exception) {
+        } finally {
+            try {
+                cleanupStaleEvents(context, calId, activeTaskIds)
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -150,6 +164,8 @@ object CalendarReminderManager {
 
     private fun cleanupStaleEvents(context: Context, calId: Long, activeIds: Set<String>) {
         val cr = context.contentResolver
+        val staleIds = mutableListOf<Long>()
+
         cr.query(
             CalendarContract.Events.CONTENT_URI,
             arrayOf(CalendarContract.Events._ID, CalendarContract.Events.SYNC_DATA1),
@@ -162,11 +178,19 @@ object CalendarReminderManager {
             while (cursor.moveToNext()) {
                 val syncId = cursor.getString(syncIdx) ?: continue
                 if (syncId !in activeIds) {
-                    cr.delete(
-                        syncAdapterUri(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, cursor.getLong(idIdx))),
-                        null, null,
-                    )
+                    staleIds.add(cursor.getLong(idIdx))
                 }
+            }
+        }
+
+        // Delete after the cursor is closed; deleting mid-iteration can skip rows.
+        staleIds.forEach { eventId ->
+            try {
+                cr.delete(
+                    syncAdapterUri(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)),
+                    null, null,
+                )
+            } catch (_: Exception) {
             }
         }
     }

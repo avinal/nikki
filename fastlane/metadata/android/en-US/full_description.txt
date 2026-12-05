@@ -21,4 +21,4 @@ Features:
 • Export/import backup as JSON
 • Share text from any app into a new memo
 
-Requires a running Memos instance (v0.22+, v0.31 recommended). The name comes from the Japanese word 日記 (nikki), meaning diary.
+Requires a running Memos instance (26.10.0 or newer). The name comes from the Japanese word 日記 (nikki), meaning diary.

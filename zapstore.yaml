@@ -1,0 +1,5 @@
+repository: https://github.com/avinal/nikki
+metadata_sources:
+    - fastlane
+    - github
+    - fdroid

@@ -27,6 +27,8 @@ class SettingsViewModel(
 
     val currentUser: StateFlow<User?> = authRepository.currentUser
 
+    val serverVersion: StateFlow<String?> = authRepository.serverVersion
+
     val currentTheme: StateFlow<String> = tokenStore.theme
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "DARK")
 

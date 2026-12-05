@@ -7,6 +7,16 @@ A `### Breaking` section means existing users must take action before or after u
 
 ## [Unreleased]
 
+### Added
+- Server version check on sign-in: incompatible servers (older than 26.10.0) are refused with a clear upgrade message
+- In-app banner and Settings entry showing the connected Memos server version
+
+### Fixed
+- Verified compatibility with Memos 26.11.3
+- Calendar events are removed when a task is completed, deleted, or archived — no more duplicate events after re-adding a task
+- Pending reminder alarms are cancelled for completed or deleted tasks
+- Share creation sends the body shape the API expects
+
 ## [1.5.0] - 2026-11-01
 
 ### Breaking

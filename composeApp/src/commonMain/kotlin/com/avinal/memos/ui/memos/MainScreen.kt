@@ -175,6 +175,8 @@ fun MainScreen(
         val pendingCount by deps.memoRepository.pendingSyncDao?.observeCount()?.collectAsState(initial = 0) ?: remember { mutableStateOf(0) }
         val syncAge = if (lastSync > 0L) ((kotlin.time.Clock.System.now().toEpochMilliseconds() - lastSync) / 60000).toInt() else -1
         val isOffline = deps.memoRepository.isOffline
+        val serverSupported by deps.authRepository.serverSupported.collectAsState()
+        val serverVersion by deps.authRepository.serverVersion.collectAsState()
 
         Box(modifier = Modifier.weight(1f)) {
             HorizontalPager(
@@ -220,6 +222,22 @@ fun MainScreen(
                         3 -> SettingsScreen(deps = deps, onLogout = onLogout)
                     }
                 }
+            }
+        }
+
+        // Server incompatibility banner
+        if (!serverSupported) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.15f))
+                    .padding(horizontal = 24.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    "server ${serverVersion ?: "?"} is not supported — upgrade Memos to ${com.avinal.memos.domain.ServerVersion.MIN_SUPPORTED} or newer",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
         }
 

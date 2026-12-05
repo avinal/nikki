@@ -12,6 +12,7 @@ import com.avinal.memos.util.createDataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import com.avinal.memos.db.entity.toDomain
@@ -67,6 +68,14 @@ class AppDependencies(
         initJob = CoroutineScope(Dispatchers.IO).launch {
             launch { tokenStore.accessToken.collect { cachedToken = it } }
             launch { tokenStore.serverUrl.collect { cachedServerUrl = it } }
+            launch {
+                // Wait for stored credentials before validating, so the request carries the token.
+                val token = tokenStore.accessToken.first()
+                val url = tokenStore.serverUrl.first()
+                cachedToken = token
+                cachedServerUrl = url
+                if (token != null && !url.isNullOrBlank()) authRepository.validateToken()
+            }
             launch { tokenStore.syncInterval.collect { memoRepository.syncIntervalMinutes = it } }
             launch { tokenStore.defaultNotifyTime.collect { syncNotifyTime(it) } }
             launch { initializeLiveMemosProvider() }

@@ -116,8 +116,10 @@ data class MemoShareDto(
 )
 
 @Serializable
-data class CreateMemoShareRequest(
-    val memoShare: MemoShareDto = MemoShareDto(),
+data class InstanceProfileDto(
+    val version: String = "",
+    val commit: String = "",
+    val demo: Boolean = false,
 )
 
 @Serializable
