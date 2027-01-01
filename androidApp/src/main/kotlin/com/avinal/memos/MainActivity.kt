@@ -12,11 +12,28 @@ import com.avinal.memos.util.LocalAppDependencies
 
 class MainActivity : ComponentActivity() {
 
-    private val deps by lazy {
-        AppDependencies(
-            dataStorePath = filesDir.resolve("memos_prefs.preferences_pb").absolutePath,
+    private val deps: AppDependencies by lazy {
+        getOrCreateDependencies(
+            dataStorePath = applicationContext.filesDir.resolve("memos_prefs.preferences_pb").absolutePath,
             platformContext = applicationContext,
         )
+    }
+
+    companion object {
+        @Volatile
+        private var sharedDependencies: AppDependencies? = null
+
+        private fun getOrCreateDependencies(
+            dataStorePath: String,
+            platformContext: android.content.Context,
+        ): AppDependencies {
+            return sharedDependencies ?: synchronized(this) {
+                sharedDependencies ?: AppDependencies(
+                    dataStorePath = dataStorePath,
+                    platformContext = platformContext,
+                ).also { sharedDependencies = it }
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
